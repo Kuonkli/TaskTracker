@@ -89,3 +89,33 @@ func TestAuthMiddlewareRejectsMissingToken(t *testing.T) {
 
 	require.Equal(t, http.StatusUnauthorized, recorder.Code)
 }
+
+func TestAuthMiddlewareRejectsInvalidToken(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	mf := NewMiddlewareFactory(nil, nil, testJWTSecret)
+	router := gin.New()
+	router.GET("/test", mf.authMiddleware(), func(c *gin.Context) { c.Status(http.StatusOK) })
+
+	req := httptest.NewRequest(http.MethodGet, "/test", nil)
+	req.AddCookie(&http.Cookie{Name: "access_token", Value: "garbage.token.value"})
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusUnauthorized, rec.Code)
+}
+
+func TestAuthMiddlewareRejectsInvalidSignature(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	userID := uuid.New()
+	// Token signed with a different secret: signature validation must reject it.
+	// Expiration is covered separately in pkg/utils JWT tests.
+	token, err := utils.GenerateAccess(userID, 0, []byte("different-secret-32-bytes-min!!!!"))
+	require.NoError(t, err)
+	mf := NewMiddlewareFactory(nil, nil, testJWTSecret)
+	router := gin.New()
+	router.GET("/test", mf.authMiddleware(), func(c *gin.Context) { c.Status(http.StatusOK) })
+	req := httptest.NewRequest(http.MethodGet, "/test", nil)
+	req.AddCookie(&http.Cookie{Name: "access_token", Value: token})
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusUnauthorized, rec.Code)
+}

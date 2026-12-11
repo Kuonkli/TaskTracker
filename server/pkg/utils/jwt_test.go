@@ -71,3 +71,31 @@ func TestRejectExpiredToken(t *testing.T) {
 	require.Error(t, err)
 	require.Nil(t, claims)
 }
+
+func TestRejectMalformedToken(t *testing.T) {
+	claims, err := ParseToken("not-a-jwt", TokenTypeAccess, secret)
+	require.Error(t, err)
+	require.Nil(t, claims)
+}
+
+func TestRejectTamperedToken(t *testing.T) {
+	userID := uuid.New()
+	access, err := GenerateAccess(userID, 0, secret)
+	require.NoError(t, err)
+	// tamper payload/signature
+	tampered := access[:len(access)-2] + "aa"
+	claims, err := ParseToken(tampered, TokenTypeAccess, secret)
+	require.Error(t, err)
+	require.Nil(t, claims)
+}
+
+func TestRefreshTokenAcceptedAsRefresh(t *testing.T) {
+	userID := uuid.New()
+	refresh, err := GenerateRefresh(userID, 7, secret)
+	require.NoError(t, err)
+	claims, err := ParseToken(refresh, TokenTypeRefresh, secret)
+	require.NoError(t, err)
+	require.Equal(t, userID, claims.UserID)
+	require.Equal(t, TokenTypeRefresh, claims.TokenType)
+	require.Equal(t, int64(7), claims.TokenVersion)
+}

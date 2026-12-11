@@ -35,7 +35,9 @@ const validateRuleSyntax = (ruleString) => {
     const trimmed = ruleString.trim();
     const parts = trimmed.split(/\s+/);
     if (parts.length < 3 && !trimmed.includes('(')) {
-        if (!trimmed.match(/^(\w+)\s+(=|!=|>|<|>=|<=|contains|not_contains|in|not_in|contains_any|contains_all|is_null|is_not_null)\s+(.+)$/)) {
+        const simpleCondition = /^(\w+)\s+(=|!=|>|<|>=|<=|contains|not_contains|in|not_in|contains_any|contains_all)\s+(.+)$/;
+        const nullCondition = /^(\w+)\s+(is_null|is_not_null)$/;
+        if (!simpleCondition.test(trimmed) && !nullCondition.test(trimmed)) {
             return {
                 valid: false,
                 error: 'Invalid rule format. Example: priority = critical'
@@ -569,51 +571,88 @@ export default function ProjectSettingsPage({ user }) {
         }
     };
 
-    const buildRuleString = (node, parentLogic = null) => {
-        // Базовый случай: простое условие
-        if (node.field && node.operator) {
-            const value = node.value !== undefined && node.value !== null ? node.value : '';
-
-            // Для булевых значений не нужны кавычки
-            if (value === true || value === false) {
-                return `${node.field} ${node.operator} ${value}`;
-            }
-
-            // Для операторов is_null / is_not_null не нужно значение
-            if (node.operator === 'is_null' || node.operator === 'is_not_null') {
-                return `${node.field} ${node.operator}`;
-            }
-
-            // Для contains/in и подобных — значение в кавычках
-            return `${node.field} ${node.operator} '${value}'`;
+    const formatRuleValue = (value) => {
+        if (value === true || value === false) {
+            return String(value);
+        }
+        if (typeof value === 'number') {
+            return String(value);
+        }
+        if (value === null || value === undefined) {
+            return 'null';
         }
 
-        // Рекурсивный случай: составное условие
+        const text = String(value);
+        // The server tokenizer does not support escape sequences, so choose
+        // a quote character that is not present in the value.
+        if (!text.includes("'")) {
+            return `'${text}'`;
+        }
+        if (!text.includes('"')) {
+            return `"${text}"`;
+        }
+        return `'${text}'`;
+    };
+
+    const shouldWrapRule = (node, parentLogic) => {
+        if (node.is_braced) return true;
+        if (!parentLogic || !node.logic) return false;
+
+        // OR has lower precedence than AND: an OR child of AND must be braced
+        // to preserve the original structure after re-parsing.
+        return parentLogic.toLowerCase() === 'and' && node.logic.toLowerCase() === 'or';
+    };
+
+    const buildRuleString = (node, parentLogic = null) => {
+        if (!node) return '';
+
+        // NOT (expr) — the server parser requires parentheses after NOT.
+        if (node.is_not) {
+            const inner = node.condition_1 ? buildRuleString(node.condition_1, null) : '';
+            return inner ? `NOT (${inner})` : '';
+        }
+
+        // Basic condition
+        if (node.field && node.operator) {
+            const operator = node.operator;
+
+            // is_null / is_not_null never have a value.
+            if (operator === 'is_null' || operator === 'is_not_null') {
+                return `${node.field} ${operator}`;
+            }
+
+            // List operators (server grammar: op (v1, v2, ...)).
+            if (['in', 'not_in', 'contains_any', 'contains_all'].includes(operator)) {
+                const values = Array.isArray(node.value)
+                    ? node.value
+                    : (node.value === undefined || node.value === null ? [] : [node.value]);
+                return `${node.field} ${operator} (${values.map(formatRuleValue).join(', ')})`;
+            }
+
+            return `${node.field} ${operator} ${formatRuleValue(node.value)}`;
+        }
+
+        // Composite condition
         if (node.logic && (node.condition_1 || node.condition_2)) {
+            const logic = node.logic.toLowerCase();
             const parts = [];
 
             if (node.condition_1) {
-                parts.push(buildRuleString(node.condition_1, node.logic));
+                parts.push(buildRuleString(node.condition_1, logic));
             }
-
             if (node.condition_2) {
-                parts.push(buildRuleString(node.condition_2, node.logic));
+                parts.push(buildRuleString(node.condition_2, logic));
             }
-
             if (parts.length === 0) return '';
 
-            const logic = node.logic.toUpperCase();
-            let result = parts.join(` ${logic} `);
-
-            // Используем флаг isBraced для определения нужны ли скобки
-            if (node.is_braced) {
+            let result = parts.join(` ${logic.toUpperCase()} `);
+            if (shouldWrapRule(node, parentLogic)) {
                 result = `(${result})`;
             }
-
             return result;
         }
 
-        // Если что-то пошло не так — возвращаем JSON строку
+        // Unknown node shape: keep the previous safe fallback.
         return JSON.stringify(node);
     };
 

@@ -31,8 +31,11 @@ const validateRuleSyntax = (ruleString) => {
     // Проверяем базовую структуру: field operator value
     const parts = trimmed.split(/\s+/);
     if (parts.length < 3 && !trimmed.includes('(')) {
-        // Простое условие должно иметь минимум 3 части
-        if (!trimmed.match(/^(\w+)\s+(=|!=|>|<|>=|<=|contains|not_contains|in|not_in|contains_any|contains_all|is_null|is_not_null)\s+(.+)$/)) {
+        // Простое условие должно иметь минимум 3 части,
+        // кроме is_null / is_not_null, которым значение не требуется.
+        const simpleCondition = /^(\w+)\s+(=|!=|>|<|>=|<=|contains|not_contains|in|not_in|contains_any|contains_all)\s+(.+)$/;
+        const nullCondition = /^(\w+)\s+(is_null|is_not_null)$/;
+        if (!simpleCondition.test(trimmed) && !nullCondition.test(trimmed)) {
             return {
                 valid: false,
                 error: 'Invalid rule format. Example: priority = critical'
