@@ -89,12 +89,12 @@ export default function TaskCard({ task }) {
                         {!task.parent_task_id && (
                             <div className="meta-item">
                                 <Blocks size={14}/>
-                                <span>{task?.metrics.subtasks_count || 0}</span>
+                                <span>{task?.metrics?.subtasks_count || 0}</span>
                             </div>
                         )}
                         <div className="meta-item">
                             <MessageSquare size={14}/>
-                            <span>{task?.metrics.comments_count || 0}</span>
+                            <span>{task?.metrics?.comments_count || 0}</span>
                         </div>
                     </div>
                 </div>

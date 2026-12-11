@@ -505,8 +505,9 @@ func (g *SQLGenerator) generateLeaf(node *ConditionNode) (string, error) {
 		for i, v := range arr {
 			placeholders[i] = g.formatValue(v)
 		}
-		// tags contains_all ('run','change') → содержит все
-		return fmt.Sprintf("%s @> ARRAY[%s]", sqlField, strings.Join(placeholders, ", ")), nil
+		// tags contains_all ('run','change') → содержит все значения
+		// Используем подзапрос вместо @>, чтобы избежать конфликта с парсером именованных параметров GORM.
+		return fmt.Sprintf("NOT EXISTS (SELECT 1 FROM unnest(ARRAY[%s]) AS _v WHERE NOT (_v = ANY(%s)))", strings.Join(placeholders, ", "), sqlField), nil
 
 	case "is_null":
 		if isTagsField {

@@ -124,9 +124,9 @@ var routePolicies = map[RouteKey]Policy{
 	{Method: "DELETE", Path: "/api/projects/:project_id/lanes/:lane_id"}: authenticated(RoleAdmin),
 
 	// Kanban columns
-	{Method: "POST", Path: "/api/projects/:project_id/columns"}:        authenticated(RoleAdmin),
-	{Method: "DELETE", Path: "/api/projects/:project_id/columns"}:      authenticated(RoleAdmin),
-	{Method: "PUT", Path: "/api/projects/:project_id/columns/reorder"}: authenticated(RoleAdmin),
+	{Method: "POST", Path: "/api/projects/:project_id/columns"}:              authenticated(RoleAdmin),
+	{Method: "DELETE", Path: "/api/projects/:project_id/columns/:column_id"}: authenticated(RoleAdmin),
+	{Method: "PUT", Path: "/api/projects/:project_id/columns/reorder"}:       authenticated(RoleAdmin),
 
 	// Attachments
 	{Method: "GET", Path: "/api/projects/:project_id/tasks/:task_id/attachments"}:                   authenticated(RoleMember),

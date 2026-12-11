@@ -33,6 +33,15 @@ func NewBoardService(uowFactory uow.BoardUoWFactory) BoardService {
 	return &boardService{uowFactory: uowFactory}
 }
 
+// newInvalidRuleError wraps DSL parse failures with a 400 domain error.
+func newInvalidRuleError(err error) error {
+	return exceptions.NewDomainError(
+		fmt.Errorf("invalid rule: %w", err),
+		400,
+		"invalid_rule_condition",
+	)
+}
+
 func (s *boardService) GetBoard(ctx context.Context, projectID uuid.UUID) (*dto.Board, error) {
 	w := s.uowFactory.New()
 
@@ -225,7 +234,7 @@ func (s *boardService) CreateLane(ctx context.Context, projectID uuid.UUID, req 
 	ruleNode, err := parser.Parse()
 	if err != nil {
 		uoWTx.Rollback()
-		return nil, fmt.Errorf("invalid rule: %w", err)
+		return nil, newInvalidRuleError(err)
 	}
 
 	// Преобразуем в JSON для хранения
@@ -312,7 +321,7 @@ func (s *boardService) UpdateLane(ctx context.Context, laneID uuid.UUID, req dto
 		ruleNode, err := parser.Parse()
 		if err != nil {
 			uoWTx.Rollback()
-			return nil, fmt.Errorf("invalid rule: %w", err)
+			return nil, newInvalidRuleError(err)
 		}
 
 		// Преобразуем в JSON
