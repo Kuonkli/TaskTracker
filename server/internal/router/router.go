@@ -31,7 +31,7 @@ func NewRouter(
 	mf := middleware.NewMiddlewareFactory(
 		services.Project,
 		services.Task,
-		jwtSecret,
+		[]byte(jwtSecret),
 	)
 
 	return &Router{
