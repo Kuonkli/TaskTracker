@@ -46,12 +46,12 @@ func (h *userHandler) Register(c *gin.Context) {
 		return
 	}
 
-	accessToken, err := utils.GenerateAccess(user.ID.String(), h.jwtSecret)
+	accessToken, err := utils.GenerateAccess(user.ID, 0, []byte(h.jwtSecret))
 	if err != nil {
 		c.JSON(exceptions.NewApiError(err))
 		return
 	}
-	refreshToken, err := utils.GenerateRefresh(user.ID.String(), h.jwtSecret)
+	refreshToken, err := utils.GenerateRefresh(user.ID, 0, []byte(h.jwtSecret))
 	if err != nil {
 		c.JSON(exceptions.NewApiError(err))
 		return
@@ -80,12 +80,12 @@ func (h *userHandler) Login(c *gin.Context) {
 		return
 	}
 
-	accessToken, err := utils.GenerateAccess(user.ID.String(), h.jwtSecret)
+	accessToken, err := utils.GenerateAccess(user.ID, 0, []byte(h.jwtSecret))
 	if err != nil {
 		c.JSON(exceptions.NewApiError(err))
 		return
 	}
-	refreshToken, err := utils.GenerateRefresh(user.ID.String(), h.jwtSecret)
+	refreshToken, err := utils.GenerateRefresh(user.ID, 0, []byte(h.jwtSecret))
 	if err != nil {
 		c.JSON(exceptions.NewApiError(err))
 		return

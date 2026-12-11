@@ -46,14 +46,14 @@ func hasAccessLevel(userLevel string, requiredLevel string) bool {
 type Factory struct {
 	projectService service.ProjectService
 	taskService    service.TaskService
-	jwtSecret      string
+	jwtSecret      []byte
 }
 
 // NewMiddlewareFactory создает новую фабрику middleware
 func NewMiddlewareFactory(
 	projectService service.ProjectService,
 	taskService service.TaskService,
-	jwtSecret string,
+	jwtSecret []byte,
 ) *Factory {
 	return &Factory{
 		projectService: projectService,
@@ -250,65 +250,31 @@ func (mf *Factory) parseRequirements(path string, method string) RouteRequiremen
 	return req
 }
 
-// authMiddleware проверяет JWT токены и обновляет их при необходимости
+// authMiddleware проверяет access JWT и устанавливает UserID в контекст запроса.
 func (mf *Factory) authMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		ctx := GetValidationContext(c)
-
-		// Пытаемся получить access токен из куки
 		accessToken, err := c.Cookie("access_token")
-
-		if err == nil && accessToken != "" {
-			claims, err := utils.ParseToken(accessToken, mf.jwtSecret)
-			if err == nil {
-				userID, err := uuid.Parse(claims.UserID)
-				if err != nil {
-					c.AbortWithStatusJSON(ex.NewApiError(err))
-					return
-				}
-				ctx.UserID = userID
-				SetValidationContext(c, ctx)
-				c.Next()
-				return
-			}
-		}
-
-		// Пробуем обновить через refresh токен
-		refreshToken, err := c.Cookie("refresh_token")
-		if err != nil || refreshToken == "" {
-			c.AbortWithStatusJSON(ex.NewApiError(err))
+		if err != nil || accessToken == "" {
+			c.AbortWithStatusJSON(
+				ex.NewApiError(ex.Unauthorized("authentication required")),
+			)
 			return
 		}
 
-		refreshClaims, err := utils.ParseToken(refreshToken, mf.jwtSecret)
+		claims, err := utils.ParseToken(
+			accessToken,
+			utils.TokenTypeAccess,
+			mf.jwtSecret,
+		)
 		if err != nil {
-			c.AbortWithStatusJSON(ex.NewApiError(err))
+			c.AbortWithStatusJSON(
+				ex.NewApiError(ex.Unauthorized("invalid token")),
+			)
 			return
 		}
 
-		// Генерируем новые токены
-		newAccess, err := utils.GenerateAccess(refreshClaims.UserID, mf.jwtSecret)
-		if err != nil {
-			c.AbortWithStatusJSON(ex.NewApiError(err))
-			return
-		}
-
-		newRefresh, err := utils.GenerateRefresh(refreshClaims.UserID, mf.jwtSecret)
-		if err != nil {
-			c.AbortWithStatusJSON(ex.NewApiError(err))
-			return
-		}
-
-		// Обновляем куки
-		c.SetCookie("access_token", newAccess, 900, "/", "", false, true)
-		c.SetCookie("refresh_token", newRefresh, 259200, "/", "", false, true)
-
-		userID, err := uuid.Parse(refreshClaims.UserID)
-		if err != nil {
-			c.AbortWithStatusJSON(ex.NewApiError(err))
-			return
-		}
-		ctx.UserID = userID
+		ctx := GetValidationContext(c)
+		ctx.UserID = claims.UserID
 		SetValidationContext(c, ctx)
 
 		c.Next()
